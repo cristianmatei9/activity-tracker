@@ -10,6 +10,15 @@ import com.example.activitytracker.model.User
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
+import com.example.activitytracker.services.PhotoStorage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType
+import okhttp3.RequestBody
+import okhttp3.MultipartBody
+import java.io.File
+import kotlin.compareTo
+import kotlin.text.insert
 
 class ActivityRepository(context: Context) {
 
@@ -20,6 +29,10 @@ class ActivityRepository(context: Context) {
         .activityDao()
 
     private val session = SessionDataStore(
+        context.applicationContext
+    )
+
+    private val photoStorage = PhotoStorage(
         context.applicationContext
     )
 
@@ -132,5 +145,97 @@ class ActivityRepository(context: Context) {
         dao.insert(saved)
 
         saved
+    }
+
+    suspend fun uploadPhoto(
+        id: Int,
+        file: File
+    ): Activity = mutex.withLock {
+
+        val preparedFile =
+            photoStorage.prepareForUpload(file)
+
+        try {
+
+            val requestBody = RequestBody.create(
+                MediaType.parse("image/jpeg"),
+                preparedFile
+            )
+
+            val part = MultipartBody.Part.createFormData(
+                "photo",
+                preparedFile.name,
+                requestBody
+            )
+
+            val updatedActivity = api.uploadPhoto(
+                authorization(),
+                id,
+                part
+            )
+
+            updatedActivity.photo?.let { filename ->
+
+                withContext(Dispatchers.IO) {
+                    preparedFile.copyTo(
+                        photoStorage.getCachedPhoto(filename),
+                        overwrite = true
+                    )
+                }
+            }
+
+            dao.insert(updatedActivity)
+
+            updatedActivity
+
+        } finally {
+            preparedFile.delete()
+        }
+    }
+
+    suspend fun getPhoto(
+        activity: Activity
+    ): File? = mutex.withLock {
+
+        val filename = activity.photo
+            ?: return@withLock null
+
+        val cachedFile =
+            photoStorage.getCachedPhoto(filename)
+
+        if (cachedFile.exists() &&
+            cachedFile.length() > 0
+        ) {
+            return@withLock cachedFile
+        }
+
+        val response = api.downloadPhoto(
+            authorization(),
+            activity.id
+        )
+
+        withContext(Dispatchers.IO) {
+
+            val temporaryFile =
+                photoStorage.createPhotoFile()
+
+            try {
+                response.use { body ->
+                    temporaryFile.outputStream().use { output ->
+                        body.byteStream().copyTo(output)
+                    }
+                }
+
+                temporaryFile.copyTo(
+                    cachedFile,
+                    overwrite = true
+                )
+
+                cachedFile
+
+            } finally {
+                temporaryFile.delete()
+            }
+        }
     }
 }

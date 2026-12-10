@@ -145,7 +145,9 @@ fun ActivityTrackerApp(
                         navController.navigate(
                             "edit/$activityId"
                         )
-                    }
+                    },
+                    onUploadPhoto = viewModel::uploadActivityPhoto,
+                    onLoadPhoto = viewModel::loadActivityPhoto
                 )
             }
 

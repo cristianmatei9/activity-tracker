@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 class ActivityViewModel(
     application: Application
@@ -167,6 +168,29 @@ class ActivityViewModel(
         _uiState.update {
             it.copy(error = null)
         }
+    }
+
+    fun uploadActivityPhoto(
+        id: Int,
+        file: File
+    ) {
+        execute {
+
+            val updatedActivity =
+                repository.uploadPhoto(id, file)
+
+            _uiState.update {
+                it.copy(
+                    selectedActivity = updatedActivity
+                )
+            }
+        }
+    }
+
+    suspend fun loadActivityPhoto(
+        activity: Activity
+    ): File? {
+        return repository.getPhoto(activity)
     }
 
     private fun execute(
