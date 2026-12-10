@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.activitytracker.model.Activity
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -16,7 +17,9 @@ fun ActivityDetailScreen(
     isLoading: Boolean,
     error: String?,
     onBack: () -> Unit,
-    onEdit: (Int) -> Unit
+    onEdit: (Int) -> Unit,
+    onUploadPhoto: (Int, File) -> Unit,
+    onLoadPhoto: suspend (Activity) -> File?
 ) {
     Scaffold(
         topBar = {
@@ -42,13 +45,21 @@ fun ActivityDetailScreen(
                 .padding(24.dp)
         ) {
             if (isLoading) {
-                CircularProgressIndicator()
-            } else if (error != null) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            if (error != null) {
                 Text(
                     text = error,
                     color = MaterialTheme.colorScheme.error
                 )
-            } else if (activity != null) {
+            }
+
+            if (activity != null) {
 
                 Text(
                     text = activity.title,
@@ -92,11 +103,23 @@ fun ActivityDetailScreen(
 
                 Button(
                     onClick = { onEdit(activity.id) },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isLoading,
                 ) {
                     Text("Edit Activity")
                 }
-            } else {
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                ActivityPhotoSection(
+                    activity = activity,
+                    enabled = !isLoading,
+                    onUpload = { file ->
+                        onUploadPhoto(activity.id, file)
+                    },
+                    onLoadPhoto = onLoadPhoto
+                )
+            } else if (!isLoading && error == null) {
                 Text("Activity not found.")
             }
         }

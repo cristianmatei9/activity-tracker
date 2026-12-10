@@ -10,6 +10,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.activitytracker.model.Activity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,14 +100,24 @@ fun ActivityListScreen(
                 Text("Sync in background")
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
+            MotionSensorCard()
+
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (isLoading) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth()
-                )
+            AnimatedVisibility(
+                visible = isLoading,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
             }
 
             if (error != null) {
@@ -129,6 +148,7 @@ fun ActivityListScreen(
                     ActivityListItem(
                         activity = activity,
                         enabled = !isLoading,
+                        modifier = Modifier.animateItem(),
                         onClick = {
                             onActivityClick(activity.id)
                         }
@@ -143,42 +163,67 @@ fun ActivityListScreen(
 private fun ActivityListItem(
     activity: Activity,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+
+    val cardColor by animateColorAsState(
+        targetValue = if (activity.completed) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        animationSpec = tween(500),
+        label = "activityColor"
+    )
+
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(
                 enabled = enabled,
                 onClick = onClick
-            )
+            ),
+        colors = CardDefaults.cardColors(
+            containerColor = cardColor
+        )
     ) {
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement =
+                    Arrangement.SpaceBetween,
+                verticalAlignment =
+                    Alignment.CenterVertically
             ) {
                 Text(
                     text = activity.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style =
+                        MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f)
                 )
 
-                Text(
-                    text = if (activity.completed) {
-                        "Completed"
-                    } else {
-                        "Pending"
-                    },
-                    color = if (activity.completed) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.secondary
-                    }
-                )
+                Crossfade(
+                    targetState = activity.completed,
+                    animationSpec = tween(400),
+                    label = "activityStatus"
+                ) { completed ->
+
+                    Text(
+                        text = if (completed) {
+                            "Completed"
+                        } else {
+                            "Pending"
+                        },
+                        color = if (completed) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.secondary
+                        }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
