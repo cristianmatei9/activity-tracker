@@ -8,5 +8,6 @@ data class ActivityUiState(
     val activities: List<Activity> = emptyList(),
     val selectedActivity: Activity? = null,
     val isLoading: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val isOnline: Boolean = true
 )

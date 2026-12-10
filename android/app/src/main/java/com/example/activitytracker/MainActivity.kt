@@ -22,13 +22,37 @@ import com.example.activitytracker.ui.screens.ActivityListScreen
 import com.example.activitytracker.ui.screens.LoginScreen
 import com.example.activitytracker.ui.theme.ActivityTrackerTheme
 import com.example.activitytracker.viewmodel.ActivityViewModel
+import android.Manifest
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.example.activitytracker.services.NotificationService
 
 class MainActivity : ComponentActivity() {
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         enableEdgeToEdge()
+
+        NotificationService(this).createChannel()
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+        }
 
         setContent {
             ActivityTrackerTheme {
@@ -80,6 +104,8 @@ fun ActivityTrackerApp(
                     activities = state.activities,
                     isLoading = state.isLoading,
                     error = state.error,
+                    isOnline = state.isOnline,
+                    onSync = viewModel::syncInBackground,
                     onActivityClick = { id ->
                         navController.navigate("detail/$id")
                     },

@@ -18,6 +18,8 @@ fun ActivityListScreen(
     activities: List<Activity>,
     isLoading: Boolean,
     error: String?,
+    isOnline: Boolean,
+    onSync: () -> Unit,
     onActivityClick: (Int) -> Unit,
     onAdd: () -> Unit,
     onRefresh: () -> Unit,
@@ -63,6 +65,31 @@ fun ActivityListScreen(
                 text = "Welcome, $username!",
                 style = MaterialTheme.typography.titleLarge
             )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = if (isOnline) {
+                    "Online"
+                } else {
+                    "Offline - local data"
+                },
+                color = if (isOnline) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.error
+                }
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedButton(
+                onClick = onSync,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isLoading
+            ) {
+                Text("Sync in background")
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
