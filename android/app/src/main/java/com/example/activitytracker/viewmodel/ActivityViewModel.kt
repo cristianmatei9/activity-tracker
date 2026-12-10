@@ -1,42 +1,112 @@
 package com.example.activitytracker.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.activitytracker.model.Activity
 import com.example.activitytracker.repository.ActivityRepository
+import com.example.activitytracker.services.NetworkMonitor
+import com.example.activitytracker.worker.SyncScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class ActivityViewModel : ViewModel() {
+class ActivityViewModel(
+    application: Application
+) : AndroidViewModel(application) {
 
-    private val repository = ActivityRepository()
+    private val repository = ActivityRepository(application)
 
-    private val _uiState = MutableStateFlow(ActivityUiState())
+    private val networkMonitor = NetworkMonitor(application)
+
+    private val _uiState = MutableStateFlow(
+        ActivityUiState(
+            isOnline = networkMonitor.isOnline()
+        )
+    )
 
     val uiState = _uiState.asStateFlow()
 
-    fun login(username: String, password: String) {
-        execute {
-            val user = repository.login(username, password)
+    init {
 
-            _uiState.update {
-                it.copy(user = user)
+        viewModelScope.launch {
+            repository.observeActivities().collect { activities ->
+                _uiState.update {
+                    it.copy(activities = activities)
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            networkMonitor.observeNetwork().collect { online ->
+
+                val wasOnline = _uiState.value.isOnline
+
+                _uiState.update {
+                    it.copy(isOnline = online)
+                }
+
+                if (!wasOnline && online &&
+                    _uiState.value.user != null
+                ) {
+                    syncInBackground()
+                }
+            }
+        }
+
+        execute {
+            val user = repository.restoreSession()
+
+            if (user != null) {
+                _uiState.update {
+                    it.copy(user = user)
+                }
+
+                SyncScheduler.schedulePeriodicSync(
+                    getApplication<Application>()
+                )
             }
         }
     }
 
-    fun logout() {
-        if (_uiState.value.isLoading) return
+    fun login(username: String, password: String) {
+        execute {
 
-        repository.logout()
-        _uiState.value = ActivityUiState()
+            val user = repository.login(
+                username,
+                password
+            )
+
+            _uiState.update {
+                it.copy(user = user)
+            }
+
+            SyncScheduler.schedulePeriodicSync(
+                getApplication<Application>()
+            )
+        }
+    }
+
+    fun logout() {
+        execute {
+
+            SyncScheduler.cancelSync(
+                getApplication<Application>()
+            )
+
+            repository.logout()
+
+            _uiState.value = ActivityUiState(
+                isOnline = networkMonitor.isOnline()
+            )
+        }
     }
 
     fun loadActivities() {
         execute {
+
             val activities = repository.getActivities()
 
             _uiState.update {
@@ -47,6 +117,7 @@ class ActivityViewModel : ViewModel() {
 
     fun loadActivity(id: Int) {
         execute {
+
             _uiState.update {
                 it.copy(selectedActivity = null)
             }
@@ -81,24 +152,15 @@ class ActivityViewModel : ViewModel() {
             }
 
             _uiState.update {
-                val activities = it.activities.toMutableList()
-
-                val index = activities.indexOfFirst { item ->
-                    item.id == savedActivity.id
-                }
-
-                if (index >= 0) {
-                    activities[index] = savedActivity
-                } else {
-                    activities.add(savedActivity)
-                }
-
-                it.copy(
-                    activities = activities,
-                    selectedActivity = savedActivity
-                )
+                it.copy(selectedActivity = savedActivity)
             }
         }
+    }
+
+    fun syncInBackground() {
+        SyncScheduler.syncNow(
+            getApplication<Application>()
+        )
     }
 
     fun clearError() {
@@ -111,6 +173,7 @@ class ActivityViewModel : ViewModel() {
         onSuccess: () -> Unit = {},
         action: suspend () -> Unit
     ) {
+
         if (_uiState.value.isLoading) return
 
         _uiState.update {
@@ -118,20 +181,27 @@ class ActivityViewModel : ViewModel() {
         }
 
         viewModelScope.launch {
+
             var success = false
 
             try {
+
                 action()
                 success = true
+
             } catch (e: CancellationException) {
                 throw e
+
             } catch (e: Exception) {
+
                 _uiState.update {
                     it.copy(
                         error = e.message ?: "Unknown error"
                     )
                 }
+
             } finally {
+
                 _uiState.update {
                     it.copy(isLoading = false)
                 }
